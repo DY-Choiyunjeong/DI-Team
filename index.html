@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DI팀 일정 체크리스트</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1d2433;
+    --muted: #6b7385;
+    --line: #e3e6ec;
+    --accent: #2f5bd3;
+    --accent-soft: #e8eefc;
+    --done: #2e9d5b;
+    --warn: #d64545;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d;
+      --card: #1d212a;
+      --text: #e6e9ef;
+      --muted: #9aa2b3;
+      --line: #2e3440;
+      --accent: #7097ff;
+      --accent-soft: #232c42;
+      --done: #4cc07f;
+      --warn: #f07070;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+
+  .progress-row { display: flex; align-items: center; gap: 12px; }
+  .bar { flex: 1; height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--done); width: 0; transition: width .3s; }
+  .stats { font-size: 0.9rem; color: var(--muted); white-space: nowrap; }
+
+  form.add { display: grid; grid-template-columns: 2fr 1fr 0.8fr 1fr 1fr auto; gap: 8px; }
+  @media (max-width: 720px) { form.add { grid-template-columns: 1fr 1fr; } form.add .title { grid-column: 1 / -1; } }
+  input, select, button {
+    font: inherit; color: inherit;
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; background: var(--card);
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost { background: transparent; }
+  button.small { padding: 4px 8px; font-size: 0.85rem; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .toolbar .search { flex: 1; min-width: 160px; }
+
+  .group h2 { font-size: 0.95rem; margin: 20px 0 8px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
+  .group h2 .count { font-weight: normal; font-size: 0.85rem; }
+  .group.overdue h2 { color: var(--warn); }
+  ul.items { list-style: none; margin: 0; padding: 0; }
+  li.item {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 10px 12px; margin-bottom: 6px;
+  }
+  li.item input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--done); cursor: pointer; }
+  li.item .title { font-weight: 500; word-break: break-word; }
+  li.item.done .title { text-decoration: line-through; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
+  .tag { padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .tag.who { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  .actions { display: flex; gap: 4px; }
+  .empty { text-align: center; color: var(--muted); padding: 32px 0; }
+  .footer-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 24px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>DI팀 일정 체크리스트</h1>
+      <div class="sub" id="today"></div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="progress-row">
+      <div class="bar" role="progressbar" aria-label="완료율"><span id="bar"></span></div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <form class="add" id="addForm" autocomplete="off">
+      <label class="sr-only" for="fTitle">일정</label>
+      <input class="title" id="fTitle" placeholder="할 일 / 일정 내용" required>
+      <label class="sr-only" for="fDate">날짜</label>
+      <input id="fDate" type="date" required>
+      <label class="sr-only" for="fTime">시간</label>
+      <input id="fTime" type="time">
+      <label class="sr-only" for="fWho">담당자</label>
+      <input id="fWho" placeholder="담당자" list="whoList">
+      <label class="sr-only" for="fCat">분류</label>
+      <select id="fCat">
+        <option>회의</option>
+        <option>업무</option>
+        <option>마감</option>
+        <option>보고</option>
+        <option>기타</option>
+      </select>
+      <button class="primary" type="submit">추가</button>
+      <datalist id="whoList"></datalist>
+    </form>
+  </section>
+
+  <section class="toolbar">
+    <div class="seg" role="group" aria-label="상태 필터">
+      <button data-status="all" aria-pressed="true">전체</button>
+      <button data-status="open" aria-pressed="false">미완료</button>
+      <button data-status="done" aria-pressed="false">완료</button>
+    </div>
+    <select id="whoFilter" aria-label="담당자 필터"><option value="">모든 담당자</option></select>
+    <input class="search" id="search" type="search" placeholder="검색" aria-label="검색">
+  </section>
+
+  <main id="list"></main>
+
+  <div class="footer-actions">
+    <button class="ghost small" id="clearDone">완료 항목 삭제</button>
+    <button class="ghost small" id="exportBtn">내보내기 (JSON)</button>
+    <button class="ghost small" id="importBtn">가져오기</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STORE_KEY = 'di-team-schedule-v1';
+  const $ = (s) => document.querySelector(s);
+
+  let items = load();
+  let filter = { status: 'all', who: '', q: '' };
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+    catch { return []; }
+  }
+  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(items)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function ymd(d) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  const todayStr = () => ymd(new Date());
+  function addDays(str, n) { const d = new Date(str + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); }
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  function prettyDate(str) {
+    const d = new Date(str + 'T00:00');
+    return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---- 그룹 구분: 지난 미완료 / 오늘 / 내일 / 이번 주 / 이후 / 지난 완료
+  function groupOf(it) {
+    const t = todayStr();
+    if (it.date < t) return it.done ? 'past' : 'overdue';
+    if (it.date === t) return 'today';
+    if (it.date === addDays(t, 1)) return 'tomorrow';
+    if (it.date <= addDays(t, 7)) return 'week';
+    return 'later';
+  }
+  const GROUPS = [
+    ['overdue', '기한 지남'],
+    ['today', '오늘'],
+    ['tomorrow', '내일'],
+    ['week', '일주일 이내'],
+    ['later', '이후'],
+    ['past', '지난 일정 (완료)'],
+  ];
+
+  function visible() {
+    const q = filter.q.trim().toLowerCase();
+    return items.filter((it) => {
+      if (filter.status === 'open' && it.done) return false;
+      if (filter.status === 'done' && !it.done) return false;
+      if (filter.who && it.who !== filter.who) return false;
+      if (q && !(`${it.title} ${it.who} ${it.cat}`.toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) =>
+      (a.date + (a.time || '99:99')).localeCompare(b.date + (b.time || '99:99'))
+    );
+  }
+
+  function render() {
+    $('#today').textContent = `오늘 ${prettyDate(todayStr())}`;
+
+    // 진행률
+    const total = items.length;
+    const done = items.filter((i) => i.done).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    $('#bar').style.width = pct + '%';
+    $('#bar').parentElement.setAttribute('aria-valuenow', pct);
+    const overdue = items.filter((i) => !i.done && i.date < todayStr()).length;
+    $('#stats').textContent = `${done} / ${total} 완료 (${pct}%)` + (overdue ? ` · 기한 지남 ${overdue}건` : '');
+
+    // 담당자 목록
+    const whos = [...new Set(items.map((i) => i.who).filter(Boolean))].sort();
+    $('#whoList').innerHTML = whos.map((w) => `<option value="${escapeHtml(w)}">`).join('');
+    const sel = $('#whoFilter');
+    sel.innerHTML = '<option value="">모든 담당자</option>' +
+      whos.map((w) => `<option ${w === filter.who ? 'selected' : ''}>${escapeHtml(w)}</option>`).join('');
+    if (filter.who && !whos.includes(filter.who)) filter.who = '';
+
+    // 목록
+    const list = visible();
+    const root = $('#list');
+    if (!list.length) {
+      root.innerHTML = `<div class="empty">${items.length ? '조건에 맞는 일정이 없습니다.' : '아직 등록된 일정이 없습니다. 위에서 추가해 보세요.'}</div>`;
+      return;
+    }
+    root.innerHTML = GROUPS.map(([key, label]) => {
+      const g = list.filter((it) => groupOf(it) === key);
+      if (key === 'past') g.reverse();
+      if (!g.length) return '';
+      return `<section class="group ${key}">
+        <h2>${label} <span class="count">${g.length}건</span></h2>
+        <ul class="items">${g.map(itemHtml).join('')}</ul>
+      </section>`;
+    }).join('');
+  }
+
+  function itemHtml(it) {
+    return `<li class="item ${it.done ? 'done' : ''}" data-id="${it.id}">
+      <input type="checkbox" ${it.done ? 'checked' : ''} aria-label="완료 표시">
+      <div>
+        <div class="title">${escapeHtml(it.title)}</div>
+        <div class="meta">
+          <span>${prettyDate(it.date)}${it.time ? ' ' + it.time : ''}</span>
+          <span class="tag">${escapeHtml(it.cat)}</span>
+          ${it.who ? `<span class="tag who">${escapeHtml(it.who)}</span>` : ''}
+        </div>
+      </div>
+      <div class="actions">
+        <button class="ghost small" data-act="edit">수정</button>
+        <button class="ghost small" data-act="del">삭제</button>
+      </div>
+    </li>`;
+  }
+
+  // ---- 이벤트
+  $('#fDate').value = todayStr();
+
+  $('#addForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = $('#fTitle').value.trim();
+    if (!title) return;
+    items.push({
+      id: uid(),
+      title,
+      date: $('#fDate').value || todayStr(),
+      time: $('#fTime').value,
+      who: $('#fWho').value.trim(),
+      cat: $('#fCat').value,
+      done: false,
+    });
+    save();
+    $('#fTitle').value = '';
+    $('#fTime').value = '';
+    $('#fTitle').focus();
+    render();
+  });
+
+  $('#list').addEventListener('change', (e) => {
+    if (e.target.type !== 'checkbox') return;
+    const it = items.find((i) => i.id === e.target.closest('li').dataset.id);
+    if (!it) return;
+    it.done = e.target.checked;
+    save(); render();
+  });
+
+  $('#list').addEventListener('click', (e) => {
+    const act = e.target.dataset.act;
+    if (!act) return;
+    const id = e.target.closest('li').dataset.id;
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    if (act === 'del') {
+      if (!confirm(`"${it.title}" 일정을 삭제할까요?`)) return;
+      items = items.filter((i) => i.id !== id);
+    } else if (act === 'edit') {
+      const title = prompt('일정 내용', it.title);
+      if (title === null) return;
+      const date = prompt('날짜 (YYYY-MM-DD)', it.date);
+      if (date === null) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { alert('날짜 형식이 올바르지 않습니다.'); return; }
+      const time = prompt('시간 (HH:MM, 비워두면 종일)', it.time || '');
+      if (time === null) return;
+      if (time && !/^\d{2}:\d{2}$/.test(time)) { alert('시간 형식이 올바르지 않습니다.'); return; }
+      const who = prompt('담당자', it.who || '');
+      if (who === null) return;
+      Object.assign(it, { title: title.trim() || it.title, date, time, who: who.trim() });
+    }
+    save(); render();
+  });
+
+  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
+    filter.status = b.dataset.status;
+    document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    render();
+  }));
+  $('#whoFilter').addEventListener('change', (e) => { filter.who = e.target.value; render(); });
+  $('#search').addEventListener('input', (e) => { filter.q = e.target.value; render(); });
+
+  $('#clearDone').addEventListener('click', () => {
+    const n = items.filter((i) => i.done).length;
+    if (!n) { alert('완료된 항목이 없습니다.'); return; }
+    if (!confirm(`완료된 ${n}건을 삭제할까요?`)) return;
+    items = items.filter((i) => !i.done);
+    save(); render();
+  });
+
+  $('#exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `di-team-schedule-${todayStr()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data)) throw new Error('형식 오류');
+      const clean = data.filter((d) => d && typeof d.title === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+        .map((d) => ({
+          id: typeof d.id === 'string' ? d.id : uid(),
+          title: d.title, date: d.date,
+          time: typeof d.time === 'string' ? d.time : '',
+          who: typeof d.who === 'string' ? d.who : '',
+          cat: typeof d.cat === 'string' ? d.cat : '기타',
+          done: !!d.done,
+        }));
+      const merge = items.length && confirm(`${clean.length}건을 불러왔습니다.\n[확인] 기존 목록에 합치기 / [취소] 기존 목록 대체`);
+      if (merge) {
+        const ids = new Set(items.map((i) => i.id));
+        items = items.concat(clean.filter((c) => !ids.has(c.id)));
+      } else {
+        items = clean;
+      }
+      save(); render();
+    } catch (err) {
+      alert('파일을 읽을 수 없습니다: ' + err.message);
+    }
+  });
+
+  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) { items = load(); render(); } });
+  render();
+})();
+</script>
+</body>
+</html>
